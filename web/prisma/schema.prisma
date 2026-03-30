@@ -1,0 +1,269 @@
+// ORouter 数据库 Schema
+// 类 OpenRouter AI 模型聚合平台
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==================== 枚举类型 ====================
+
+enum UserRole {
+  user
+  admin
+}
+
+enum UserStatus {
+  active
+  banned
+  pending
+}
+
+enum KeyStatus {
+  active
+  disabled
+}
+
+enum ChannelStatus {
+  active
+  disabled
+  error
+}
+
+enum ModelCategory {
+  chat
+  completion
+  embedding
+  image
+}
+
+enum TransactionType {
+  topup
+  consume
+  refund
+  gift
+  redeem
+}
+
+enum RedeemCodeStatus {
+  unused
+  used
+  expired
+}
+
+// ==================== 用户表 ====================
+
+model User {
+  id             String     @id @default(uuid())
+  email          String     @unique
+  passwordHash   String     @map("password_hash")
+  username       String?    @unique
+  role           UserRole   @default(user)
+  balance        Decimal    @default(0) @db.Decimal(12, 6)
+  status         UserStatus @default(active)
+  emailVerified  Boolean    @default(false) @map("email_verified")
+  invitationCode String?    @map("invitation_code")
+  quotaLimit     Decimal    @default(0) @db.Decimal(12, 6) @map("quota_limit")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  apiKeys      ApiKey[]
+  transactions Transaction[]
+  requestLogs  RequestLog[]
+  dailyStats   DailyStat[]
+
+  @@map("users")
+}
+
+// ==================== API Key 表 ====================
+
+model ApiKey {
+  id            String    @id @default(uuid())
+  userId        String    @map("user_id")
+  name          String
+  keyHash       String    @unique @map("key_hash")
+  keyPrefix     String    @map("key_prefix")
+  status        KeyStatus @default(active)
+  quotaLimit    Decimal   @default(0) @db.Decimal(12, 6) @map("quota_limit")
+  quotaUsed     Decimal   @default(0) @db.Decimal(12, 6) @map("quota_used")
+  rpmLimit      Int       @default(0) @map("rpm_limit")
+  allowedModels String?   @map("allowed_models")
+  expiresAt     DateTime? @map("expires_at")
+  lastUsedAt    DateTime? @map("last_used_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  user        User         @relation(fields: [userId], references: [id])
+  requestLogs RequestLog[]
+
+  @@map("api_keys")
+}
+
+// ==================== 上游渠道表 ====================
+
+model Channel {
+  id             Int           @id @default(autoincrement())
+  name           String
+  provider       String
+  apiKey         String        @map("api_key")
+  baseUrl        String        @map("base_url")
+  status         ChannelStatus @default(active)
+  priority       Int           @default(100)
+  weight         Int           @default(1)
+  rateLimit      Int           @default(60) @map("rate_limit")
+  costMultiplier Decimal       @default(1.0) @db.Decimal(6, 4) @map("cost_multiplier")
+  balance        Decimal?      @db.Decimal(12, 2)
+  testedAt       DateTime?     @map("tested_at")
+  errorCount     Int           @default(0) @map("error_count")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  channelModels ChannelModel[]
+  requestLogs   RequestLog[]
+
+  @@map("channels")
+}
+
+// ==================== 模型配置表 ====================
+
+model ModelConfig {
+  id             String        @id
+  displayName    String        @map("display_name")
+  provider       String
+  category       ModelCategory
+  inputPrice     Decimal       @db.Decimal(10, 6) @map("input_price")
+  outputPrice    Decimal       @db.Decimal(10, 6) @map("output_price")
+  sellMultiplier Decimal       @default(1.3) @db.Decimal(6, 4) @map("sell_multiplier")
+  contextLength  Int           @map("context_length")
+  maxOutput      Int?          @map("max_output")
+  supportsVision Boolean       @default(false) @map("supports_vision")
+  supportsTools  Boolean       @default(false) @map("supports_tools")
+  supportsStream Boolean       @default(true) @map("supports_stream")
+  status         String        @default("active")
+  tags           String?
+  sortOrder      Int           @default(0) @map("sort_order")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  channelModels ChannelModel[]
+
+  @@map("models")
+}
+
+// ==================== 渠道-模型关联表 ====================
+
+model ChannelModel {
+  channelId       Int     @map("channel_id")
+  modelId         String  @map("model_id")
+  upstreamModelId String? @map("upstream_model_id")
+
+  channel Channel     @relation(fields: [channelId], references: [id])
+  model   ModelConfig @relation(fields: [modelId], references: [id])
+
+  @@id([channelId, modelId])
+  @@map("channel_models")
+}
+
+// ==================== 交易记录表 ====================
+
+model Transaction {
+  id           BigInt          @id @default(autoincrement())
+  userId       String          @map("user_id")
+  type         TransactionType
+  amount       Decimal         @db.Decimal(12, 6)
+  balanceAfter Decimal         @db.Decimal(12, 6) @map("balance_after")
+  description  String?
+  relatedLogId BigInt?         @map("related_log_id")
+  paymentId    String?         @map("payment_id")
+  createdAt    DateTime        @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@map("transactions")
+}
+
+// ==================== 请求日志表 ====================
+
+model RequestLog {
+  id           BigInt   @id @default(autoincrement())
+  userId       String   @map("user_id")
+  apiKeyId     String   @map("api_key_id")
+  channelId    Int      @map("channel_id")
+  model        String
+  endpoint     String
+  statusCode   Int      @map("status_code")
+  inputTokens  Int      @default(0) @map("input_tokens")
+  outputTokens Int      @default(0) @map("output_tokens")
+  cost         Decimal  @default(0) @db.Decimal(12, 6)
+  upstreamCost Decimal  @default(0) @db.Decimal(12, 6) @map("upstream_cost")
+  latencyMs    Int      @default(0) @map("latency_ms")
+  ttftMs       Int?     @map("ttft_ms")
+  ipAddress    String?  @map("ip_address")
+  userAgent    String?  @map("user_agent")
+  isStream     Boolean  @default(false) @map("is_stream")
+  errorMessage String?  @map("error_message")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user   User    @relation(fields: [userId], references: [id])
+  apiKey ApiKey  @relation(fields: [apiKeyId], references: [id])
+  channel Channel @relation(fields: [channelId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([model])
+  @@index([createdAt])
+  @@map("request_logs")
+}
+
+// ==================== 每日统计汇总表 ====================
+
+model DailyStat {
+  id           BigInt  @id @default(autoincrement())
+  userId       String  @map("user_id")
+  date         DateTime @db.Date
+  model        String
+  requestCount Int     @default(0) @map("request_count")
+  inputTokens  BigInt  @default(0) @map("input_tokens")
+  outputTokens BigInt  @default(0) @map("output_tokens")
+  totalCost    Decimal @default(0) @db.Decimal(12, 6) @map("total_cost")
+  upstreamCost Decimal @default(0) @db.Decimal(12, 6) @map("upstream_cost")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, date, model])
+  @@index([userId, date])
+  @@map("daily_stats")
+}
+
+// ==================== 兑换码表 ====================
+
+model RedeemCode {
+  id        Int              @id @default(autoincrement())
+  code      String           @unique
+  amount    Decimal          @db.Decimal(12, 6)
+  status    RedeemCodeStatus @default(unused)
+  usedBy    String?          @map("used_by")
+  usedAt    DateTime?        @map("used_at")
+  expiresAt DateTime?        @map("expires_at")
+  batchId   String?          @map("batch_id")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  @@index([status])
+  @@map("redeem_codes")
+}
+
+// ==================== 公告表 ====================
+
+model Announcement {
+  id          Int      @id @default(autoincrement())
+  title       String
+  content     String
+  type        String   @default("info")
+  isPinned    Boolean  @default(false) @map("is_pinned")
+  publishedAt DateTime @default(now()) @map("published_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("announcements")
+}

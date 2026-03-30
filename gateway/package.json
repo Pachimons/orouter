@@ -1,0 +1,29 @@
+{
+  "name": "orouter-gateway",
+  "version": "1.0.0",
+  "description": "ORouter API Gateway - AI Model Proxy",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "fastify": "^4.28.0",
+    "@fastify/cors": "^9.0.1",
+    "ioredis": "^5.4.1",
+    "@prisma/client": "^6.4.1",
+    "jsonwebtoken": "^9.0.2",
+    "dotenv": "^16.4.5",
+    "pino": "^9.3.2",
+    "undici": "^6.19.2",
+    "tiktoken": "^1.0.15"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "tsx": "^4.16.0",
+    "@types/node": "^20.14.0",
+    "@types/jsonwebtoken": "^9.0.6",
+    "prisma": "^6.4.1"
+  }
+}
