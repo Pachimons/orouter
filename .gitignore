@@ -1,0 +1,60 @@
+# ORouter 项目 Git 忽略配置
+
+# ==================== 通用 ====================
+.DS_Store
+*.pem
+*.log
+.env
+.env.local
+.env.*.local
+
+# ==================== Node.js ====================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ==================== web 服务 (Next.js) ====================
+web/node_modules/
+web/.next/
+web/out/
+web/build/
+web/.vercel/
+web/*.tsbuildinfo
+web/next-env.d.ts
+
+# web 环境变量（允许 .env.example）
+web/.env
+web/.env.local
+web/.env.production
+!web/.env.example
+
+# ==================== gateway 服务 (Fastify) ====================
+gateway/node_modules/
+gateway/dist/
+gateway/*.log
+
+# gateway 环境变量
+gateway/.env
+gateway/.env.local
+!gateway/.env.example
+
+# ==================== 数据库 ====================
+# Prisma 生成的客户端（可选提交，通常不提交）
+# web/src/generated/prisma
+
+# ==================== IDE ====================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ==================== 测试 ====================
+coverage/
+.nyc_output/
+
+# ==================== 临时文件 ====================
+temp/
+*.tmp
